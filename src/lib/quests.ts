@@ -191,6 +191,15 @@ const pickArea = (
     random
   );
 
+/**
+ * Ratings quests never ask for and never take away: most players who train
+ * and play basketball cannot dunk, so a dunk quest would be impossible for
+ * them. Workouts still raise these ratings as usual.
+ */
+export const QUEST_EXCLUDED_ATTRIBUTES: readonly AttributeKey[] = ['drivingDunk', 'standingDunk'];
+
+export const isQuestAttribute = (key: AttributeKey) => !QUEST_EXCLUDED_ATTRIBUTES.includes(key);
+
 /** The ratings an area quest protects: every attribute a focus of it trains at full weight. */
 export const getAreaAttributes = (area: WorkoutType): AttributeKey[] => {
   const workout = getWorkoutDefinition(area);
@@ -198,7 +207,7 @@ export const getAreaAttributes = (area: WorkoutType): AttributeKey[] => {
     option.effects.filter((effect) => effect.weight >= 1).map((effect) => effect.attribute)
   );
 
-  return Array.from(new Set(keys));
+  return Array.from(new Set(keys)).filter(isQuestAttribute);
 };
 
 const primaryAttribute = (workout: WorkoutDefinition, focusId: string) => {
@@ -207,6 +216,14 @@ const primaryAttribute = (workout: WorkoutDefinition, focusId: string) => {
 
   return effects[0]?.attribute;
 };
+
+/** Focus options a daily quest may ask for: not the ones mainly about dunking. */
+export const getQuestFocusOptions = (workout: WorkoutDefinition) =>
+  workout.focusOptions.filter((option) => {
+    const primary = primaryAttribute(workout, option.id);
+
+    return primary !== undefined && isQuestAttribute(primary);
+  });
 
 const lowerFirst = (value: string) => value.charAt(0).toLowerCase() + value.slice(1);
 
@@ -222,8 +239,8 @@ export const buildDailyQuests = (player: PlayerProfile, dayKey: string): Quest[]
   const focusArea = pickArea(player.archetype, random, [area]);
   const areaWorkout = getWorkoutDefinition(area);
   const focusWorkout = getWorkoutDefinition(focusArea);
-  const focusOption =
-    focusWorkout.focusOptions[Math.floor(random() * focusWorkout.focusOptions.length)];
+  const focusOptions = getQuestFocusOptions(focusWorkout);
+  const focusOption = focusOptions[Math.floor(random() * focusOptions.length)];
 
   return [
     {
@@ -556,7 +573,8 @@ const penalizeDay = (
         getAreaAttributes(quest.workoutType).forEach(lose);
       }
 
-      if (quest.kind === 'complete_focus' && quest.attributeKey) {
+      // A dunk quest handed out before dunks were left out costs nothing.
+      if (quest.kind === 'complete_focus' && quest.attributeKey && isQuestAttribute(quest.attributeKey)) {
         lose(quest.attributeKey);
       }
     });

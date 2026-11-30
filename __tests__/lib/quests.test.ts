@@ -6,6 +6,7 @@ import {
   MAX_PENALIZED_DAYS,
   MISSED_DAY_XP_PENALTY,
   QUEST_AREAS,
+  QUEST_EXCLUDED_ATTRIBUTES,
   REST_DAYS_PER_WEEK,
   cancelRestDay,
   getRestDayStatus,
@@ -529,5 +530,71 @@ describe('weekly rest day', () => {
     expect(saturday.questCycle?.streak).toBe(0);
     expect(saturday.activityLog.length - friday.activityLog.length).toBe(1);
     expect(saturday.activityLog[0].title).toMatch(/Nov 27|27/);
+  });
+});
+
+describe('no dunk quests', () => {
+  const DUNKS: AttributeKey[] = ['drivingDunk', 'standingDunk'];
+
+  it('leaves both dunk ratings out of quests', () => {
+    expect([...QUEST_EXCLUDED_ATTRIBUTES].sort()).toEqual([...DUNKS].sort());
+  });
+
+  it.each(PLAYER_ARCHETYPES.map((archetype) => [archetype]))(
+    'never asks a %s to dunk in two years of daily and weekly quests',
+    (archetype) => {
+      for (let index = 0; index < 730; index += 1) {
+        const day = addDays('2026-01-01', index);
+        const daily = buildDailyQuests(player(archetype), day);
+        const weekly = buildWeeklyQuests(player(archetype), addDays('2026-01-05', 7 * (index % 104)));
+
+        [...daily, ...weekly].forEach((quest) => {
+          expect(quest.title).not.toMatch(/dunk/i);
+          expect(quest.description).not.toMatch(/dunk/i);
+          if (quest.attributeKey) {
+            expect(DUNKS).not.toContain(quest.attributeKey);
+          }
+        });
+        expect(daily[2].focusId).not.toBe('dunks');
+        expect(daily[2].focusId).not.toBe('power');
+      }
+    }
+  );
+
+  it('does not take dunk ratings for a missed finishing quest', () => {
+    expect(getAreaAttributes('finishing')).not.toContain('drivingDunk');
+
+    const base = rotatingState(at(25));
+    const state: ProgressState = {
+      ...base,
+      quests: base.quests.map((quest) =>
+        quest.kind === 'complete_workout_type' ? { ...quest, workoutType: 'finishing' as WorkoutType } : quest
+      )
+    };
+    const refreshed = refreshQuests(state, THURSDAY);
+
+    DUNKS.forEach((key) => expect(refreshed.player.attributes[key]).toBe(50));
+    expect(refreshed.player.attributes.drivingLayup).toBe(49);
+  });
+
+  it('lets a dunk quest handed out earlier expire without a penalty', () => {
+    const base = rotatingState(at(25));
+    const state: ProgressState = {
+      ...base,
+      quests: base.quests.map((quest) =>
+        quest.kind === 'complete_focus'
+          ? {
+              ...quest,
+              workoutType: 'finishing' as WorkoutType,
+              focusId: 'dunks',
+              attributeKey: 'drivingDunk' as AttributeKey,
+              title: 'Dunks session'
+            }
+          : quest
+      )
+    };
+    const refreshed = refreshQuests(state, THURSDAY);
+
+    expect(refreshed.player.attributes.drivingDunk).toBe(50);
   });
 });
