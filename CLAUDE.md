@@ -90,6 +90,13 @@ UI work follows the `frontend-design` skill in `.claude/skills/`. For this app t
 - The OVR card is the one bold element; keep everything around it quiet.
 - Copy in sentence case, plain verbs, written for the player (no "Supabase", "build check" or marketing lines).
 
+## Android build
+
+- Android id `com.bballleveling.app` (same as the iOS bundle id). `eas.json` profile `preview` builds an installable APK on EAS (free plan): `npm run build:android` (needs `eas login`). `production` is for the Play Store later.
+- The build reads `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the EAS environment variables (preview / production) on expo.dev, not from `.env`.
+- Keep native packages on the versions Expo SDK 55 expects (`node_modules/expo/bundledNativeModules.json`); e.g. `react-native-worklets` must stay 0.7.x for Reanimated 4.2. `npx expo export -p android` catches bundling errors locally before a build.
+- Native Google sign-in returns to `bballleveling://`, which must be in Supabase's Redirect URLs.
+
 ## Environment
 
 `.env` (git-ignored) with `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; see `.env.example`. Never commit `.env`. Only the publishable key belongs in the app — never a service role key.
